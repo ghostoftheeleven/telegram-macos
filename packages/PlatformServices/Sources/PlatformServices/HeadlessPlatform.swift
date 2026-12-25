@@ -78,7 +78,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         ownAudio = audio
         ownSystemProxy = systemProxy
         self.callSound = callSound ?? UnavailableCallSound()
-        self.videoMedia = videoMedia
+        self.videoMedia = videoMedia ?? films?.makeVideoMedia(isolatedHelpers)
         self.films = films
         ownModelPreview = modelPreview
         self.webViews = webViews
