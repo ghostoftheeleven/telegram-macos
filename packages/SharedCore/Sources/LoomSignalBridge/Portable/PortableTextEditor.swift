@@ -103,13 +103,16 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
             self?.host?.handleEditorKey(PortableEvent(event)) { self?.editor.insert("\n", replacing: NSRange(location: NSNotFound, length: 0)) } ?? false
         }
         editor.commandHandler = { [weak self] name, native in
-            guard let self, host != nil else { return false }
+            guard let self, let host else { return false }
             guard name == "paste:" || name == "pasteAsPlainText:" else { return routeCommand(name, native: native) }
-            paste { Platform.current.pasteboard.string(forType: .string).map(self.insertPasted) }
+            guard editor.isEditable else { return true }
+            host.pasteSelection {
+                let board = Platform.current.pasteboard
+                if host.readEditorSelection(from: board) != true, let text = board.string(forType: .string) { self.editor.paste(text) }
+            }
             return true
         }
         view.onHostSecondaryPointer = { [weak self] event, point in self?.showMenu(event, at: point) ?? false }
-        editor.pasteHandler = { [weak self] native in self?.paste(native) }
         textLayout.onInvalidate = { [weak self] in self?.host?.editorLayoutInvalidated() }
         editor.onProcessEditing = { [weak self] in
             self?.host?.editorDidProcessEditing($0)
@@ -157,18 +160,6 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
     private var spellingSwitch: [PlatformTextCommand] {
         guard editor.isEditable, LoomTypesetEditor.speller != nil else { return [] }
         return [PlatformTextCommand(.checkSpelling(isOn: editor.isContinuousSpellCheckingEnabled)) { [weak self] in _ = self?.editor.performCommand("toggleContinuousSpellChecking:") }]
-    }
-
-    private func paste(_ native: () -> Void) {
-        guard editor.isEditable, let host else { return native() }
-        host.pasteSelection {
-            if host.readEditorSelection(from: Platform.current.pasteboard) != true { native() }
-        }
-    }
-
-    private func insertPasted(_ text: String) {
-        guard editor.isEditable else { return }
-        editor.replace(editor.selection, with: NSAttributedString(string: text, attributes: editor.typingAttributes))
     }
 
     var surface: PlatformHost { view }
