@@ -1,5 +1,4 @@
 import AppWiring
-import AuthUI
 import FeatureScreensUI
 import Foundation
 import InputDataUI
@@ -16,6 +15,7 @@ import SettingsUI
 import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
+import TelegramScreenBackend
 import TelegramTheme
 
 final class StartLibraries {
@@ -23,14 +23,7 @@ final class StartLibraries {
     private static var isShowingError = false
     private unowned let window: PortableWindow
     private lazy var functions: LoomLibraries = {
-        let libraries = Self.registry { [data] call, scope in
-            switch scope {
-            case .app: data
-            case .auth: SignIn.data(for: call)
-            case .account: AppCall.account(call)?.loomAppData
-            case .mediaHistory: nil
-            }
-        }
+        let libraries = Self.registry(backend: AppData.backend { [data] in data })
         Self.connectInterface(libraries, window: window)
         AppLibrary.install(libraries, walletBalance: { _ in .single(nil) })
         for name in libraries.unimplemented where name.hasPrefix("navigate.") && libraries.function(name, kind: .action) != nil {
@@ -65,7 +58,7 @@ final class StartLibraries {
             theme: AppData.theme, locale: AppData.locale,
             info: { LoomAppInfo(name: "Telegram", channel: "portable", liquidGlass: false) },
             copy: { AppData.copy($0, toast: $1, call: $2) }, liteModeChanged: AppData.liteModeChanged, features: .single(["assistantTab": false, "plugins": false, "loomDeveloper": false]),
-            speech: AppData.speech, speechCommand: AppData.speechCommand, passlocked: shared.isPasscodeLocked, lockdown: LockdownDialogsLoomScreens.settings { _ in window }, confirmSlider: LockdownDialogsLoomScreens.sliderHooks, passcodeMeasure: PasscodeLoomScreens.measure, modelViewer: ModelPreviewLoomScreens.perform), hostObject: { _, _ in nil })
+            speech: AppData.speech, speechCommand: AppData.speechCommand, passlocked: shared.isPasscodeLocked, lockdown: LockdownDialogsLoomScreens.settings { _ in window }, confirmSlider: LockdownDialogsLoomScreens.sliderHooks, passcodeMeasure: PasscodeLoomScreens.measure, modelViewer: ModelPreviewLoomScreens.perform))
     }
 
     func unavailable() { Self.unavailable(in: window) }

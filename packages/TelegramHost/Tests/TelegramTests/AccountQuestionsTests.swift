@@ -1,13 +1,16 @@
 @testable import AppWiring
 import Foundation
 import InputDataUI
+import LoomCompiler
 import LoomCore
 import LoomSignalBridge
+import LoomTelegramAPI
 import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramHelpers
 @testable import TelegramStart
 import XCTest
@@ -65,6 +68,56 @@ final class AccountQuestionsTests: XCTestCase {
         defer { reads.dispose() }
         XCTAssertTrue(Self.wait { entry != nil })
         return entry ?? nil
+    }
+
+    func testPlaybackAndMediaHistoryFollowThePageThatOwnsThem() throws {
+        let context = try XCTUnwrap(Self.context, Self.problem), sources = context.loomUI.context.libraries
+        func page(_ library: String, _ source: String, key: String, object: AnyObject) throws -> LoomView {
+            let document = try LoomCompiler.compile("import \(library)\nstate data = nil from \(library).\(source)\nRect()", libraries: sources)
+            let screen = try LoomScreenController(.binary(document.encoded()), environment: context.loomUI)
+            screen.account = context
+            _ = screen.hostObject(key) { object }
+            addTeardownBlock { _ = screen }
+            _ = screen.view
+            let view = try XCTUnwrap(screen.loomView)
+            view.trust = .app
+            return view
+        }
+        func call(_ page: LoomView) -> LoomCall { LoomCall(origin: page, trust: .app, send: { _, _ in }) }
+        func player(_ elapsed: Double) throws -> LoomView {
+            let player = LoomResourcePlayback(allowed: { true }, start: { _, update in
+                update(.playing(elapsed, 20))
+                return {}
+            }, dissolve: { _, _, _ in })
+            let view = try page("app", "playbackState(\"media\")", key: "playback.media", object: player)
+            sources.callAction("app.playMedia", [], call(view))
+            return view
+        }
+        let first = try player(3), second = try player(9)
+        XCTAssertEqual(first.runtime.value(of: "data"), ["phase": "playing", "current": .double(3), "duration": .double(20), "time": .null])
+        sources.callAction("app.stopMedia", [], call(first))
+        XCTAssertEqual(first.runtime.value(of: "data"), ["phase": "finished"])
+        XCTAssertEqual(second.runtime.value(of: "data"), ["phase": "playing", "current": .double(9), "duration": .double(20), "time": .null])
+        sources.callAction("app.stopMedia", [], call(second))
+        XCTAssertEqual(second.runtime.value(of: "data"), ["phase": "finished"])
+
+        var requests: [String] = []
+        func history(_ name: String, saved: Bool = false) throws -> LoomView {
+            let (backend, _) = context.loomAppData.mediaHistory(peerId: context.account.peerId, saved: saved, observe: { update in
+                update(["ready": true, "name": .string(name)])
+                return {}
+            }, page: { requests.append(name + "." + $0) }, vote: { _, _, _, _ in }, close: { _ in }, reveal: { _, _ in }, search: { _ in })
+            return try page(saved ? "peerMediaSavedMessages" : "peerMediaPolls", "state()", key: "mediaHistory", object: backend)
+        }
+        let saved = try history("saved", saved: true), polls = try history("polls"), other = try history("other")
+        XCTAssertEqual(saved.runtime.value(of: "data"), ["ready": true, "name": "saved"])
+        XCTAssertEqual(polls.runtime.value(of: "data"), ["ready": true, "name": "polls"])
+        XCTAssertEqual(other.runtime.value(of: "data"), ["ready": true, "name": "other"])
+        sources.callAction("peerMediaSavedMessages.page", ["older"], call(saved))
+        sources.callAction("peerMediaPolls.page", ["newer"], call(polls))
+        sources.callAction("peerMediaPolls.page", ["older"], call(other))
+        sources.callAction("peerMediaPolls.page", ["older"], call(saved))
+        XCTAssertEqual(requests, ["saved.older", "polls.newer", "other.older"])
     }
 
     func testTheQuestionAboutTheLanguageOpensAndIsNotRepeatedAfterItsAnswer() throws {
