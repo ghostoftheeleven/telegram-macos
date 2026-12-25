@@ -120,6 +120,7 @@ let package = Package(
             .product(name: "LoomCompiler", package: "Loom"),
             .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomNavigation", package: "Loom"),
+            .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
             .product(name: "LoomUI", package: "Loom"),
             .product(name: "LottiePlayer", package: "LottiePlayer"),
             .product(name: "MediaRecorder", package: "MediaRecorder"),

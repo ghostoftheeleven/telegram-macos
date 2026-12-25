@@ -3,7 +3,6 @@ import Strings
 import MapKit
 import PlatformServices; import PlatformMac
 import AppAnalytics
-import AuthUI
 import CallsUI
 import EntertainmentUI
 import DataUsageUI
@@ -114,20 +113,7 @@ enum LoomAppDataInstall {
 
     static func install(_ libraries: LoomLibraries) {
         LoomAppData.installTokenizer(libraries, settingsSearchWordTokens)
-        AppData.install(libraries, transferAddress: normalizedWalletAddress, appendShortcut: LoomAppDataAIAssistant.appendShortcut, sidebarSymbol: AIAssistantLoomScreens.sidebarSymbol) { call, scope in
-            switch scope {
-            case .app:
-                return app()
-            case .account:
-                return account(call)?.loomAppData
-            case .mediaHistory:
-                guard let view = call.origin as? LoomView else { return nil }
-                let history: LoomMediaHistoryBackend? = LoomScreenController.owner(of: view)?.hostObject("mediaHistory")
-                return history
-            case .auth:
-                return SignIn.data(for: call)
-            }
-        }
+        AppData.install(libraries, transferAddress: normalizedWalletAddress, appendShortcut: LoomAppDataAIAssistant.appendShortcut, sidebarSymbol: AIAssistantLoomScreens.sidebarSymbol, backend: AppData.backend(app))
     }
 
     static func account(_ call: LoomCall) -> AccountContext? { AppCall.account(call) as? AccountContext }
