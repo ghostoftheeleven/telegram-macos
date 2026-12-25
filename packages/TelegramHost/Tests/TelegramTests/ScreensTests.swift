@@ -211,7 +211,11 @@ final class ScreensTests: XCTestCase {
         XCTAssertFalse(try page(shows: "Saved Messages").contains(signIn))
     }
 
-    func testAddingAnAccountShowsTheSignIn() throws { _ = try logOutPage(tapping: "addAccount", shows: signIn) }
+    func testAddingAnAccountShowsTheSignInAndClosingItKeepsTheAccount() throws {
+        _ = try logOutPage(tapping: "addAccount", shows: signIn)
+        XCTAssertFalse(try page("--tap", "back", "--wait", "3", shows: "Saved Messages").contains(signIn))
+        XCTAssertFalse(try page(shows: "Saved Messages").contains(signIn))
+    }
 
     func testChangingTheNumberExplainsItAndPointsToThePhone() throws {
         let intro = try logOutPage(tapping: "changePhoneNumber", shows: "You can change your Telegram number here.")

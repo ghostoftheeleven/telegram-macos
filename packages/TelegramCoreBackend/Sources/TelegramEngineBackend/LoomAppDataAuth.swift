@@ -191,7 +191,6 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
         }
         var stage = ""
         var locked = false
-        var hasOtherAccounts = false
         var proxyReady = false
         var probeFailed = false
         var proxyHasServers = false
@@ -207,7 +206,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
     public let hub = LoomAppDataHub()
     private let accountManager: AccountManager<TelegramAccountManagerTypes>
     private let activeAccounts: Signal<(primary: Account?, accounts: [(AccountRecordId, Account)]), NoError>
-    private let otherAccountPhoneNumbers: ((String, AccountRecordId, Bool)?, [(String, AccountRecordId, Bool)])
+    private let otherAccounts: [(String?, AccountRecordId, Bool)]
     private let switchToAccountHandler: (AccountRecordId) -> Void
     private let hooks: LoomAppDataAuthHooks
 
@@ -261,17 +260,16 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
         account: UnauthorizedAccount,
         accountManager: AccountManager<TelegramAccountManagerTypes>,
         activeAccounts: Signal<(primary: Account?, accounts: [(AccountRecordId, Account)]), NoError>,
-        otherAccountPhoneNumbers: ((String, AccountRecordId, Bool)?, [(String, AccountRecordId, Bool)]),
+        otherAccounts: [(String?, AccountRecordId, Bool)],
         switchToAccount: @escaping (AccountRecordId) -> Void,
         hooks: LoomAppDataAuthHooks
     ) {
         self.account = account
         self.accountManager = accountManager
         self.activeAccounts = activeAccounts
-        self.otherAccountPhoneNumbers = otherAccountPhoneNumbers
+        self.otherAccounts = otherAccounts
         self.switchToAccountHandler = switchToAccount
         self.hooks = hooks
-        self.shell.hasOtherAccounts = !otherAccountPhoneNumbers.1.isEmpty
         self.stateView.set(account.postbox.stateView())
         let initialState = State(state: nil, tokenResult: nil, tokenAvailable: true, qrEnabled: true)
         self.statePromise = ValuePromise(initialState, ignoreRepeated: true)
@@ -450,7 +448,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
     private func startIfNeeded() {
         guard !started else { return }
         started = true
-        if otherAccountPhoneNumbers.1.isEmpty {
+        if otherAccounts.isEmpty {
             _ = updateThemeInteractivetly(accountManager: accountManager, f: { $0.withUpdatedBubbled(true) }).start()
         }
         let engine = self.engine
@@ -471,7 +469,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
         stateDisposable.set((statePromise.get() |> deliverOnMainQueue).start(next: { [weak self] state in
             self?.applyState(state)
         }))
-        if otherAccountPhoneNumbers.1.isEmpty {
+        if otherAccounts.isEmpty {
             suggestedLanguageDisposable.set((engine.localization.currentlySuggestedLocalization(extractKeys: [Self.languageKey]) |> deliverOnMainQueue).start(next: { [weak self] info in
                 guard let self, let info else { return }
                 self.shell.currentLanguage = self.hooks.currentLanguage()
@@ -539,7 +537,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
         shellState.set(.record([
             "stage": .string(shell.stage),
             "locked": .bool(shell.locked),
-            "hasOtherAccounts": .bool(shell.hasOtherAccounts),
+            "hasOtherAccounts": .bool(!otherAccounts.isEmpty),
             "proxyReady": .bool(shell.proxyReady),
             "probeFailed": .bool(shell.probeFailed),
             "proxyHasServers": .bool(shell.proxyHasServers),
@@ -1000,13 +998,12 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
 
     private func sendCode(_ phoneNumber: String) {
         let logInNumber = hooks.formatPhone(phoneNumber)
-        for (number, accountId, isTestingEnvironment) in otherAccountPhoneNumbers.1 {
-            if isTestingEnvironment == account.testingEnvironment && hooks.formatPhone(number) == logInNumber {
-                let key = "switch-\(shell.prompt.id + 1)"
-                switchAccounts[key] = accountId
-                publishPrompt("alreadyAuthorized", value: key)
-                return
-            }
+        for case let (number?, accountId, isTestingEnvironment) in otherAccounts {
+            guard isTestingEnvironment == account.testingEnvironment && hooks.formatPhone(number) == logInNumber else { continue }
+            let key = "switch-\(shell.prompt.id + 1)"
+            switchAccounts[key] = accountId
+            publishPrompt("alreadyAuthorized", value: key)
+            return
         }
         stepRequestDisposable.set(nil)
         updateState { $0.locked = true }

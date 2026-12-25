@@ -75,9 +75,12 @@ final class SeveralAccountsTests: XCTestCase {
     private func person(_ id: Int64) -> PeerId { PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)) }
 
     private func signIn(_ id: Int64) throws {
-        let account = try XCTUnwrap(value(shared.openAccounts.signIns, { $0 != nil }) ?? nil).account
+        let (account, others) = try XCTUnwrap(value(shared.openAccounts.signIns, { $0 != nil }) ?? nil)
+        XCTAssertEqual(others.map { $0.1 }, shared.openAccounts.state?.accounts.map { $0.0 })
+        XCTAssertEqual(others.compactMap { $0.0 }, id == 3 ? ["15550100"] : [])
+        XCTAssertTrue(others.allSatisfy { $0.2 })
         XCTAssertTrue(account.testingEnvironment)
-        let user = TelegramUser(id: person(id), accessHash: nil, firstName: "Person \(id)", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        let user = TelegramUser(id: person(id), accessHash: nil, firstName: "Person \(id)", lastName: nil, username: nil, phone: id == 2 ? "15550100" : nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
         _ = value(account.postbox.transaction { transaction in
             transaction.updatePeersInternal([user]) { $1 }
             transaction.setState(AuthorizedAccountState(isTestingEnvironment: true, masterDatacenterId: 2, peerId: user.id, state: nil, invalidatedChannels: []))
