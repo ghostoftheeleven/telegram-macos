@@ -100,8 +100,8 @@ def bash(script, *arguments):
     run(program, ROOT / "core-xprojects" / script, *arguments)
 
 
-def rust_library(script, name, sources, *arguments, inside="", build=True):
-    folder = (ROOT / "core-xprojects" / script).parent.resolve() / "build" / inside
+def rust_library(script, name, sources, output=None, *, inside="", build=True):
+    folder = output or (ROOT / "core-xprojects" / script).parent.resolve() / "build" / inside
     library = folder / (f"{name}.lib" if SYSTEM == "Windows" else f"lib{name}.a")
     built = stamp.digest([ROOT / "core-xprojects" / script, ROOT / "core-xprojects/keep-c-functions.sh", *RUST, *(ROOT / source for source in sources.split())], SYSTEM, platform.machine())
     if built and stamp.saved(folder) == [built] and library.is_file() and library.stat().st_mtime <= (folder / stamp.NAME).stat().st_mtime:
@@ -109,6 +109,7 @@ def rust_library(script, name, sources, *arguments, inside="", build=True):
     if not build:
         return False
     stamp.begin(folder)
+    arguments = (ROOT / sources, folder) if output is not None else ()
     bash(script, *arguments)
     stamp.finish(folder, built)
     return True
@@ -504,7 +505,7 @@ def main():
     window_library(options.jobs)
     if SYSTEM != "Darwin":
         call_engine(options.jobs)
-        rust_library("speech-native/speech-native/build.sh", "telegram_speech", "third-party/speech-native", ROOT / "third-party/speech-native", ROOT / "core-xprojects/speech-native/build")
+        rust_library("speech-native/speech-native/build.sh", "telegram_speech", "third-party/speech-native", ROOT / "core-xprojects/speech-native/build")
     folders, information = variables(engine), app_information(PACKAGE, options.configuration.capitalize())
     if options.only_app and SYSTEM != "Darwin":
         current, unfinished = stamp.saved(calls), (calls / stamp.UNFINISHED).is_file()

@@ -952,6 +952,35 @@ class BuildTests(unittest.TestCase):
         self.assertEqual((self.output / "Photos_PhotoCore.resources/asset.txt").read_text(), "one")
 
 
+class RustLibraryTests(unittest.TestCase):
+    def test_speech_reuses_the_archive_in_the_folder_passed_to_the_nested_script(self):
+        script = "speech-native/speech-native/build.sh"
+        sources = "third-party/speech-native"
+        for system, archive in (("Linux", "libtelegram_speech.a"), ("Windows", "telegram_speech.lib")):
+            with self.subTest(system=system), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder).resolve()
+                output = root / "core-xprojects/speech-native/build"
+                output.mkdir(parents=True)
+                (output / archive).touch()
+                with patch.multiple(build, ROOT=root, SYSTEM=system), patch.object(build, "bash") as run, patch.object(stamp, "digest", return_value="one") as digest:
+                    build.rust_library(script, "telegram_speech", sources, output)
+                    build.rust_library(script, "telegram_speech", sources, output)
+                    run.assert_called_once_with(script, root / sources, output)
+                    self.assertEqual(stamp.saved(output), ["one"])
+                    self.assertFalse((output.parent / "speech-native/build").exists())
+                    digest.return_value = "two"
+                    self.assertFalse(build.rust_library(script, "telegram_speech", sources, output, build=False))
+
+    def test_app_rust_still_uses_the_folder_beside_its_script(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(stamp, "digest", return_value="one"), patch.object(build, "bash") as run:
+            root = Path(folder).resolve()
+            with patch.multiple(build, ROOT=root, SYSTEM="Linux"):
+                script = "../rust/app/build.sh"
+                build.rust_library(script, "loom_bridge", "rust packages/Loom/rust")
+                run.assert_called_once_with(script)
+                self.assertEqual(stamp.saved(root / "rust/app/build"), ["one"])
+
+
 class ResourceStagingTests(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory(prefix="Telegram resources ")
