@@ -229,13 +229,15 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         let saved = PlatformCloseAction.current
         defer { PlatformCloseAction.current = saved }
         let backend = backend(autostart: ({ isOn }, { isOn = $0 })), on = try XCTUnwrap(backend.setting("app.autostart")), close = try XCTUnwrap(backend.setting("app.close_action"))
+        let seen = observe(on) { _ in true }
         on.write(.bool(true))
         XCTAssertTrue(isOn)
-        let seen = observe(on) { _ in true }
-        isOn = false
-        XCTAssertEqual(seen.values().first, .bool(true))
-        XCTAssertEqual(observe(on) { _ in true }.values().first, .bool(false), "an entry taken away by hand reads as off")
+        XCTAssertEqual(seen.values(), [.bool(false), .bool(true)])
         seen.stop()
+        isOn = false
+        let refreshed = observe(on) { _ in true }
+        XCTAssertEqual(refreshed.values().first, .bool(false), "an entry taken away by hand reads as off")
+        refreshed.stop()
         close.write(.string("quit"))
         XCTAssertEqual(PlatformCloseAction.current, .quit)
         close.write(.string("nonsense"))

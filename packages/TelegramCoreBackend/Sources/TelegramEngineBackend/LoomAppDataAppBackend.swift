@@ -121,10 +121,9 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
         case .features: signal = hooks.features |> map { features in .record(LoomRecord(features.merging(["forceTouch": LoomAppSettingsCatalog.isMac, "grammarCheck": LoomAppSettingsCatalog.isMac, "accountWindows": LoomAppSettingsCatalog.isMac, "autostart": self.hooks.autostart != nil]) { $1 }.mapValues(Value.bool))) }
         case .callDevices, .callInputLevel: return callDevices.start(requestRead, emit)
         case .captureDefaults:
-            func send() { emit(LoomAppDataUpdate(LoomAppData.captureDefaults(camera: FastSettings.defaultVideoShare().map { "camera:" + $0 }, screen: FastSettings.defaultScreenShare().map { "desktop:" + $0 }))) }
-            let observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: UserDefaults.standard, queue: .main) { _ in send() }
-            send()
-            return { NotificationCenter.default.removeObserver(observer) }
+            return UserDefaults.observeSettings(on: .main) {
+                emit(LoomAppDataUpdate(LoomAppData.captureDefaults(camera: FastSettings.defaultVideoShare().map { "camera:" + $0 }, screen: FastSettings.defaultScreenShare().map { "desktop:" + $0 })))
+            }.cancel
         case .shortcuts:
             let shortcuts = hooks.shortcuts
             signal = shortcuts.changes |> deliverOnMainQueue |> map { _ in LoomAppDataAppBackend.shortcutsRecord(shortcuts.settings, shortcuts.commands) }
@@ -219,11 +218,7 @@ package enum LoomAppSettingsCatalog {
             })
         }
         func stored(_ key: String, _ kind: LoomAppSetting.Kind, read: @escaping () -> Value, write: @escaping (Value) -> Void) -> LoomAppSetting {
-            LoomAppSetting(key, kind, observe: { emit in
-                emit(read())
-                let observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: UserDefaults.standard, queue: nil) { _ in emit(read()) }
-                return { NotificationCenter.default.removeObserver(observer) }
-            }, write: write)
+            LoomAppSetting(key, kind, observe: { emit in UserDefaults.observeSettings { emit(read()) }.cancel }, write: write)
         }
         func fast(_ key: String, _ read: @escaping () -> Bool, _ write: @escaping (Bool) -> Void) -> LoomAppSetting {
             stored(key, .bool, read: { .bool(read()) }, write: { write($0.isTruthy) })
@@ -252,7 +247,7 @@ package enum LoomAppSettingsCatalog {
                            write: { if let percent = Int($0.text) { FastSettings.interfaceScale = percent } }),
             stored("app.autostart", .bool, read: { .bool(autostart?.isOn() ?? false) }, write: { value in
                 autostart?.set(value.isTruthy)
-                NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: UserDefaults.standard)
+                UserDefaults.announceSettingsChange()
             }),
             stored("app.close_action", .choice(PlatformCloseAction.allCases.map(\.rawValue)), read: { .string(PlatformCloseAction.current.rawValue) }, write: { PlatformCloseAction.current = PlatformCloseAction(rawValue: $0.text) ?? .tray }),
             fast("app.copy_formatting", { FastSettings.enableRTF }, { FastSettings.enableRTF = $0 }),

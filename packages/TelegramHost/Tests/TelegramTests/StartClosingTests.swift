@@ -15,16 +15,14 @@ final class StartClosingTests: XCTestCase {
         XCTAssertNil(window.closeInterceptor)
         for (action, stay, minimizes) in [(PlatformCloseAction.minimize, false, true), (.quit, false, false), (.tray, true, false)] {
             PlatformCloseAction.current = action
-            closing.apply()
             XCTAssertEqual(stays.last, stay, action.rawValue)
             XCTAssertEqual(window.closeInterceptor != nil, minimizes, action.rawValue)
         }
         PlatformCloseAction.current = .minimize
-        closing.apply()
         XCTAssertEqual(window.closeInterceptor?(), true, "the window stays")
         XCTAssertEqual(hidden, 1)
         UserDefaults.settings.set("minimise", forKey: "closeAction")
-        XCTAssertEqual(PlatformCloseAction.current, .tray, "an unknown word is today's behaviour")
+        withExtendedLifetime(closing) { XCTAssertEqual(PlatformCloseAction.current, .tray, "an unknown word is today's behaviour") }
     }
 
     func testAnInterceptorOfAnotherScreenStays() {
@@ -36,9 +34,8 @@ final class StartClosingTests: XCTestCase {
         window.closeInterceptor = { asked += 1; return true }
         for action in [PlatformCloseAction.tray, .quit, .minimize, .tray] {
             PlatformCloseAction.current = action
-            closing.apply()
             XCTAssertEqual(window.closeInterceptor?(), true, action.rawValue)
         }
-        XCTAssertEqual(asked, 4)
+        withExtendedLifetime(closing) { XCTAssertEqual(asked, 4) }
     }
 }

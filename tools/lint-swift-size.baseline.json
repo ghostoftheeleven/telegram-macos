@@ -196,7 +196,7 @@
   "packages/TelegramCallsCore:tests": 2861,
   "packages/TelegramContext:sources": 4851,
   "packages/TelegramContext:tests": 4495,
-  "packages/TelegramCoreBackend:sources": 9374,
+  "packages/TelegramCoreBackend:sources": 9008,
   "packages/TelegramCoreBackend:tests": 2931,
   "packages/TelegramHelpers:sources": 3479,
   "packages/TelegramHelpers:tests": 1425,

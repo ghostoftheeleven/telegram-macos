@@ -8,6 +8,14 @@ public extension UserDefaults {
 
     static func removeSettings() -> Bool { (settings as? SavedDefaults)?.remove() ?? false }
     #endif
+
+    static func observeSettings(on queue: OperationQueue? = nil, _ update: @escaping () -> Void) -> PlatformObservation {
+        let token = NotificationCenter.default.addObserver(forName: didChangeNotification, object: standard, queue: queue) { _ in update() }
+        update()
+        return PlatformBlockObservation { NotificationCenter.default.removeObserver(token) }
+    }
+
+    static func announceSettingsChange() { NotificationCenter.default.post(name: didChangeNotification, object: standard) }
 }
 
 class SavedDefaults: UserDefaults {
@@ -127,7 +135,7 @@ class SavedDefaults: UserDefaults {
 
     private func changed() {
         saveSoon()
-        NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: UserDefaults.standard)
+        UserDefaults.announceSettingsChange()
     }
 
     private func saveSoon(after delay: TimeInterval = SavedDefaults.delay) {
