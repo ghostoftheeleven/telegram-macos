@@ -35,7 +35,9 @@ if [ -n "$LIBRARY" ]; then
         echo "rustup was not found. tlottie is a Rust library; install it from https://rustup.rs"
         exit 1
     fi
-    rustup toolchain install "$LINUX_TOOLCHAIN" --profile minimal --no-self-update
+    if ! rustup run "$LINUX_TOOLCHAIN" rustc --version >/dev/null 2>&1; then
+        rustup toolchain install "$LINUX_TOOLCHAIN" --profile minimal --no-self-update
+    fi
     RUSTUP_TOOLCHAIN="$LINUX_TOOLCHAIN" CARGO_TARGET_DIR="$BUILD_DIR/lib" "${CARGO:-cargo}" rustc \
         --manifest-path "$SOURCE_DIR/Cargo.toml" \
         --lib \
