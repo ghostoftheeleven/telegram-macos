@@ -229,6 +229,19 @@ class Program:
             waiting = waiting[done:]
         return self
 
+    def press(self):
+        self.run()
+        for page in self.pages:
+            path = page["click"]
+            if len(path) != 1:
+                continue
+            key = (page["id"], *path)
+            result = self.results[key]
+            if not result.get("pressed") and answer(result) == "unavailable":
+                fresh = Program(self.path, self.theme, [page | {"click": []}, page], self.limit).run()
+                self.results[key] = fresh.results[key]
+        return self
+
     def start(self, pages):
         with tempfile.TemporaryDirectory(prefix="telegram-pages-", ignore_cleanup_errors=True) as folder:
             self.folder, folder = folder, Path(folder)
@@ -311,6 +324,7 @@ class Program:
                 page = None
                 deadline = time.monotonic() + self.limit
             elif mark[1] == "press" and page:
+                page["pressed"] = True
                 page["actions"].clear()
                 page["log"] = PageLog()
                 page.pop("effect", None)
@@ -486,7 +500,7 @@ def clicks(program, pages, jobs, limit):
     answers = defaultdict(dict)
     with ThreadPoolExecutor(jobs) as pool:
         while wanted:
-            parts = [pool.submit(Program(program, theme, batch[i::jobs], limit).run)
+            parts = [pool.submit(Program(program, theme, batch[i::jobs], limit).press)
                      for theme, batch in wanted.items() for i in range(min(jobs, len(batch)))]
             wanted = defaultdict(list)
             for part in parts:

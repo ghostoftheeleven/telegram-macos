@@ -149,6 +149,48 @@ OtherHooks.run = run"""}
                                      "a (day)\tSave\tchanged\n"
                                      "a (night)\tSave\tunanswered settings.save\n")
 
+    def test_a_switch_cannot_hide_the_next_control_from_the_survey(self):
+        def start(program, requests):
+            lines = []
+            enabled = True
+            for page in requests:
+                self.assertEqual(page["state"], {"peerId": 10})
+                path = page["click"]
+                lines.append("page-opens sample")
+                if not path:
+                    result = {"controls": ["Switch", "Video"]}
+                elif not enabled:
+                    result = {"answer": "unavailable"}
+                else:
+                    lines.append("page-press")
+                    enabled = path != ["Switch"]
+                    result = {"answer": "menu", "controls": ["All"]} if path == ["Video"] else {"answer": "changed"}
+                lines += ["page-shown " + json.dumps(result), "page-closed sample"]
+            return program.follow(None, Pipe(*lines, "page-end"), requests)
+
+        with patch.object(pages.Program, "start", start):
+            for jobs in (1, 4):
+                result = pages.clicks("Telegram", [{"id": "sample", "state": {"peerId": 10}}], jobs, 30)
+                self.assertEqual(result, "Page\tControl\tAnswer\nsample\tSwitch\tchanged\nsample\tVideo\tmenu\nsample\tVideo > All\tchanged\n")
+
+    def test_only_a_missing_first_press_gets_one_fresh_sample(self):
+        for path, events, attempts in [(["A"], [], 2), (["A", "B"], [], 1), (["A"], ["page-press"], 1),
+                                       (["A"], ["page-action setup"], 1), (["A"], ["error loading"], 1)]:
+            starts = []
+
+            def start(program, requests):
+                starts.append([p["click"] for p in requests])
+                self.assertLessEqual(len(starts), attempts)
+                lines = []
+                for page in requests:
+                    lines += ["page-opens sample", *(events if page["click"] else []), 'page-shown {"answer":"unavailable"}', "page-closed sample"]
+                return program.follow(None, Pipe(*lines, "page-end"), requests)
+
+            with self.subTest(path=path, events=events), patch.object(pages.Program, "start", start):
+                run = pages.Program("Telegram", "night", [{"id": "sample", "click": path}], 30).press()
+                self.assertEqual(starts, [[path], [[], path]][:attempts])
+                self.assertEqual(run.results[("sample", *path)]["answer"], "unavailable")
+
     def test_a_night_enumeration_crash_does_not_hide_day_clicks(self):
         def start(program, requests):
             lines = ["page-opens sample"]
