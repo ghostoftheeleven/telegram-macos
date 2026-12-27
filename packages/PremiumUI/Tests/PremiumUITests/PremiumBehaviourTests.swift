@@ -69,7 +69,7 @@ final class PremiumBehaviourTests: XCTestCase {
         var used: Set<String> = []
         let files = FileManager.default.enumerator(at: packages, includingPropertiesForKeys: nil)
         while let file = files?.nextObject() as? URL {
-            if file.path.contains("/.build/") { files?.skipDescendants(); continue }
+            if file.lastPathComponent == ".build" { files?.skipDescendants(); continue }
             guard file.pathExtension == "loom", let text = try? String(contentsOf: file, encoding: .utf8) else { continue }
             for match in pattern.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
                 if let range = Range(match.range(at: 1), in: text) { used.insert(String(text[range])) }

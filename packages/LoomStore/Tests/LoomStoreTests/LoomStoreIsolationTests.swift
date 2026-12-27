@@ -172,7 +172,7 @@ final class LoomStoreIsolationTests: XCTestCase {
         var others: [String] = []
         let enumerator = FileManager.default.enumerator(at: repo.appendingPathComponent("packages"), includingPropertiesForKeys: nil)
         while let url = enumerator?.nextObject() as? URL {
-            if url.path.contains("/.build/") { enumerator?.skipDescendants(); continue }
+            if url.lastPathComponent == ".build" { enumerator?.skipDescendants(); continue }
             guard url.pathExtension == "swift", let s = try? String(contentsOf: url, encoding: .utf8) else { continue }
             if s.range(of: #"collectionId:\s*-"#, options: .regularExpression) != nil { others.append(url.lastPathComponent) }
         }
