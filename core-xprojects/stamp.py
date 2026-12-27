@@ -26,6 +26,14 @@ def link_bytes(path):
     return os.fsencode(target)
 
 
+def file_digest(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as file:
+        while block := file.read(256 * 1024):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 def contents(path, exclude=LEFT_OUT, *, required=(), resource=False):
     path = Path(path)
     folder, chosen = (path, ".") if path.is_dir() and not path.is_symlink() else (path.parent, f":(literal){path.name}")
@@ -54,7 +62,7 @@ def contents(path, exclude=LEFT_OUT, *, required=(), resource=False):
         place = folder / name
         if name in changed and place.is_symlink():
             found[name] = git(folder, "hash-object", "--stdin", text=link_bytes(place)).decode().strip()
-            if name in required:
+            if resource or name in required:
                 links.add(name)
         elif place.is_dir() and not place.is_symlink():
             if (place / ".git").exists():
@@ -62,11 +70,7 @@ def contents(path, exclude=LEFT_OUT, *, required=(), resource=False):
         elif not place.is_file():
             found.pop(name, None)
         elif resource:
-            digest = hashlib.sha256()
-            with place.open("rb") as file:
-                while block := file.read(256 * 1024):
-                    digest.update(block)
-            found[name] = digest.hexdigest()
+            found[name] = file_digest(place)
         elif name in changed:
             written.append(name)
     if written:
@@ -77,8 +81,8 @@ def contents(path, exclude=LEFT_OUT, *, required=(), resource=False):
         place = folder / name
         if place.is_symlink():
             if not place.is_file():
-                raise OSError(f"{place} no longer names a source file")
-            found[name] = [found[name], hashlib.sha256(place.read_bytes()).hexdigest()]
+                raise OSError(f"{place} does not name a regular file")
+            found[name] = [found[name], file_digest(place)]
     return found
 
 

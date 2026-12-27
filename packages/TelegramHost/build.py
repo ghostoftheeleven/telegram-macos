@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 import argparse
-import hashlib
 import json
 import os
 import platform
@@ -218,13 +217,7 @@ def resource_bundles(folder):
 
 def bundle_stamp(folder):
     def member(file):
-        if file.is_dir():
-            return str(file.relative_to(folder)), "dir"
-        digest = hashlib.sha256()
-        with file.open("rb") as stream:
-            for block in iter(lambda: stream.read(131072), b""):
-                digest.update(block)
-        return str(file.relative_to(folder)), digest.hexdigest()
+        return str(file.relative_to(folder)), "dir" if file.is_dir() else stamp.file_digest(file)
 
     members = sorted(member(file) for bundle in resource_bundles(folder) for file in (bundle, *bundle.rglob("*")))
     programs = sorted((package, name) for package, names in HELPERS.items() for name in names)

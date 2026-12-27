@@ -323,6 +323,40 @@ class BuildTests(unittest.TestCase):
         self.shared_windows_build()
         self.check_copied_directory()
 
+    @unittest.skipIf(sys.platform == "win32", "creating symlinks may require privileges on Windows")
+    def test_a_link_in_a_copied_directory_tracks_the_file_it_names(self):
+        assets = self.root / "packages/Films/Sources/FilmService/Assets"
+        link = assets / "build/guide.md"
+        source = self.root / "packages/Films/Shared.txt"
+
+        def describe(folder):
+            answer = self.describe(folder)
+            if folder.name == "Films":
+                answer["targets"][0]["resources"] = [{"path": str(assets), "rule": {"copy": {}}}]
+            return answer
+
+        def edit(value):
+            self.assertEqual(self.helpers(), [])
+            native = stamp.contents(assets, ())
+            self.write(source, value)
+            self.assertEqual(stamp.contents(assets, ()), native)
+            with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+                self.check()
+            self.assertEqual(self.helpers(), ["FilmService"])
+
+        link.parent.mkdir(parents=True)
+        link.symlink_to(source)
+        self.write(source, "one")
+        with patch.object(LinkedSources, "ask", staticmethod(describe)):
+            self.helpers()
+            edit("two")
+            self.git("add", "-f", "--", str(link))
+            edit("new")
+            self.assertEqual(self.helpers(), [])
+            source.unlink()
+            with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+                self.check()
+
     def test_an_ignored_resource_file_can_be_reused_until_its_contents_change(self):
         self.write(".gitignore", "build\nbin\nlocal.txt\n")
         asset = "packages/Films/Sources/FilmService/local.txt"
