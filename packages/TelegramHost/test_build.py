@@ -1301,6 +1301,40 @@ class FfmpegPreflightTests(unittest.TestCase):
         self.assertEqual(self.began, [self.jobs])
         self.assertEqual(self.films, [])
 
+    def test_interrupted_windows_calls_need_tools_and_can_retry_with_or_without_the_dll(self):
+        self.machine = "ARM64"
+        self.ffmpeg_header()
+        self.call_checkouts()
+        self.library()
+        self.write("core-xprojects/calls/build/arm64/unfinished")
+        for arguments in ((), ("--only-app",)):
+            self.assertIn("put cmake, make, meson, ninja on PATH", self.start(*arguments))
+        self.assertEqual(self.commands, [])
+        self.present.update(requirements.WINDOWS_CALL_TOOLS)
+        self.assertEqual(self.start(), "the call engine build began")
+        (self.root / "core-xprojects/calls/build/arm64/lib/call_engine.dll").unlink()
+        self.assertEqual(self.start(), "the call engine build began")
+        (self.root / "core-xprojects/calls/build/arm64/unfinished").unlink()
+        self.assertIn("is left from a build that stopped before its end", self.start())
+        self.assertEqual(self.began, [self.jobs, self.jobs])
+
+    def test_linux_calls_only_check_the_interruption_of_the_selected_architecture(self):
+        self.machine = "x86_64"
+        self.present.update(("rustup", "cc", "pkg-config"))
+        self.write("core-xprojects/ffmpeg/build/x64/include/libavformat/avformat.h")
+        self.write("core-xprojects/calls/build/x64/lib/libcall_engine.so")
+        self.write("core-xprojects/calls/build/arm64/unfinished")
+        self.assertEqual(self.start(system="Linux"), "the call engine build began")
+        self.commands.clear()
+        self.write("core-xprojects/calls/build/x64/unfinished")
+        message = self.start(system="Linux")
+        self.assertIn("missing programs: clang-18", message)
+        self.assertIn("submodules/tg_owt", message)
+        self.assertEqual(self.commands, [])
+        self.call_checkouts()
+        self.present.update(requirements.CALL_TOOLS)
+        self.assertEqual(self.start(system="Linux"), "the call engine build began")
+
     def test_interrupted_engine_staging_stops_both_builds_until_restaged(self):
         self.library()
         self.ffmpeg_header()

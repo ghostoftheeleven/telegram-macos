@@ -231,7 +231,8 @@ def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg):
     problems += checkout_problems(root, system, engine_staged, bool(unbuilt_calls), bool(unbuilt_ffmpeg))
     if system in ("Linux", "Windows"):
         problems += [f"{folder} has a space in it, where FFmpeg and the call library don't build: move the checkout to a path without spaces" for folder in [*unbuilt_ffmpeg, *unbuilt_calls][:1] if " " in str(folder)]
-    problems += interrupted_builds([*unbuilt_calls, *(unbuilt_ffmpeg if system != "Windows" else ())], system)
+    unmarked_calls = [folder for folder in unbuilt_calls if not (folder / windows_arch() / "unfinished").is_file()]
+    problems += interrupted_builds([*unmarked_calls, *(unbuilt_ffmpeg if system != "Windows" else ())], system)
     if unfinished:
         python, folder = ("python", f'"{engine}"') if system == "Windows" else ("python3", shlex.quote(str(engine)))
         problems.append(f"engine staging did not finish. Run {python} -B tools/engine/stage.py {folder}")

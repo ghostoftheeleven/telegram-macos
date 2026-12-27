@@ -121,7 +121,7 @@ packages/TelegramHost/build.py --engine ../telegram-engine
 packages/TelegramHost/.build/debug/Telegram
 ```
 
-A build that was stopped while it built FFmpeg or the call library leaves their folder behind; `build.py` names it, remove it and run again.
+After an interrupted call library build, leave the `unfinished` marker in place and run `build.py` again. It checks the tools and sources for the current architecture and lets the call builder retry. If the script names a leftover folder for manual cleanup, check that no build is using it and set it aside before retrying.
 
 ## Package for Linux and Windows
 

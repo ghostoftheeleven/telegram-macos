@@ -57,6 +57,11 @@ def call_library():
     return CALL_ENGINE / architecture() / "lib" / ("call_engine.dll" if SYSTEM == "Windows" else "libcall_engine.so")
 
 
+def calls_ready():
+    library = call_library()
+    return library.is_file() and not (library.parents[1] / stamp.UNFINISHED).is_file()
+
+
 def default_jobs():
     process_count = getattr(os, "process_cpu_count", None)
     affinity = getattr(os, "sched_getaffinity", None)
@@ -470,7 +475,7 @@ def main():
     options = parser.parse_args()
     if SYSTEM not in ("Linux", "Windows", "Darwin"):
         sys.exit("The window of this app is ready on Linux, Windows and macOS only")
-    unbuilt_calls = [CALL_ENGINE] if SYSTEM != "Darwin" and not call_library().is_file() else []
+    unbuilt_calls = [CALL_ENGINE] if SYSTEM != "Darwin" and not calls_ready() else []
     unbuilt_ffmpeg = [FFMPEG] if not ffmpeg_ready() and not (options.only_app and SYSTEM == "Windows") else []
     if not options.unchecked:
         requirements.check(ROOT, SYSTEM, options.engine, unbuilt_calls, unbuilt_ffmpeg)
