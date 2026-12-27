@@ -200,6 +200,27 @@ OtherHooks.run = run"""}
                                "sample (night)\t-\terror read failed\n"
                                "sample\tCopy\tchanged\n")
 
+    def test_a_dialog_result_survives_closing_before_the_next_snapshot(self):
+        def start(program, requests):
+            events = ["page-opens popup"]
+            if requests[0]["click"]:
+                answer = "closed" if program.theme == "day" else "changed"
+                events += ["page-press", "page-effect asks its caller: result", 'page-shown ' + json.dumps({"answer": answer})]
+            else:
+                events += ['page-shown {"answer":"no controls","controls":["OK"]}']
+            return program.follow(None, Pipe(*events, "page-closed popup", "page-end"), requests)
+
+        with patch.object(pages.Program, "start", start):
+            text = pages.clicks("Telegram", [{"id": "popup"}], 2, 30)
+        self.assertEqual(text, "Page\tControl\tAnswer\npopup\tOK\tasks its caller: result\n")
+
+    def test_closing_without_a_result_and_failures_stay_visible(self):
+        for events, expected in [([], "closed"), (["page-action save"], "unanswered save"), (["write failed"], "error write failed")]:
+            effect = ["page-effect asks its caller: result"] if events else []
+            program, _ = self.follow("page-opens a", "page-press", *effect, *events,
+                                     'page-shown {"answer":"closed"}', "page-closed a", "page-end")
+            self.assertEqual(pages.answer(program.results["a"]), expected)
+
     def test_a_program_presses_only_as_much_as_its_time_allows(self):
         started = []
         for page in ({"id": "a", "click": []}, {"id": "a"}):

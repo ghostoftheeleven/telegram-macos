@@ -475,7 +475,7 @@ def answer(result, *, discovery=False):
     if discovery and result.get("controls"):
         return None
     response = result.get("answer", "incomplete")
-    return result["effect"] if "effect" in result and response in ("nothing", "already selected", "already focused", "changed", "focus changed") else response
+    return result["effect"] if "effect" in result and response in ("nothing", "already selected", "already focused", "changed", "focus changed", "closed") else response
 
 
 def clicks(program, pages, jobs, limit):
