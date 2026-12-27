@@ -532,6 +532,7 @@
   "WindowChrome -> PlatformServices": "Asks the platform whether the title bar can blur what is behind it",
   "NewsRules -> PlatformServices": "Saves liked news posts through the shared settings, which reach the disk on Linux and Windows",
   "GalleryPlayerTests -> PlatformMac": "Only for linking: the players find the Mac clock and sample queue by class name, so the test bundle has to carry the provider",
+  "TextDetectionTests -> TelegramRust": "Only for linking: on Linux the standalone test runner needs the Rust symbols used by LoomCore through TextDetection (#5506)",
   "GalleryPlayer -> TelegramMedia": "The gallery players play through ChunkMediaPlayerV2 and make HLS parts with HLSStreaming.",
   "PlatformLinuxTests -> SecurityKeyFixtures": "LinuxPasskeysTests.swift imports it inside #if os(Linux), which the lint does not read",
   "SecurityKeyFixtures -> ContentDigest": "SimulatedSecurityKey.swift imports it inside #if os(Linux), which the lint does not read",
