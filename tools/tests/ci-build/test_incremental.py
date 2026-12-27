@@ -586,17 +586,30 @@ cat "$2" "$3" > "$5"
         write(self.root / "submodules/tlottie/Cargo.toml", "fixture")
         uname = write(self.root / "bin/uname", "#!/bin/sh\necho Linux\n")
         cargo = write(self.root / "home/.cargo/bin/cargo", '''#!/bin/sh
+test -f "$HOME/$RUSTUP_TOOLCHAIN" || exit 1
 mkdir -p "$CARGO_TARGET_DIR/release"
 printf library > "$CARGO_TARGET_DIR/release/libtlottie.a"
 ''')
-        rustup = write(self.root / "home/.cargo/bin/rustup", "#!/bin/sh\n")
+        rustup = write(self.root / "home/.cargo/bin/rustup", '''#!/bin/sh
+if [ "$1" = run ]; then
+    test -f "$HOME/$2"
+elif [ "$1 $2" = "toolchain install" ]; then
+    test ! -f "$HOME/$3" || exit 1
+    : > "$HOME/$3"
+else
+    exit 1
+fi
+''')
         for executable in [uname, cargo, rustup]:
             executable.chmod(0o755)
         for name in ["dirname", "mkdir", "cp"]:
             (uname.parent / name).symlink_to(shutil.which(name))
         environment = {"HOME": str(self.root / "home"), "PATH": str(uname.parent)}
-        run(["/bin/sh", str(script)], env=environment)
-        self.assertEqual((script.parent / "build/libtlottie.a").read_text(), "library")
+        library = script.parent / "build/libtlottie.a"
+        for _ in range(2):
+            run(["/bin/sh", str(script)], env=environment)
+            self.assertEqual(library.read_text(), "library")
+            library.unlink()
         rustup.unlink()
         with self.assertRaises(subprocess.CalledProcessError) as failure:
             run(["/bin/sh", str(script)], env=environment)
