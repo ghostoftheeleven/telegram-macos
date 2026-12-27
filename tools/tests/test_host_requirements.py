@@ -28,12 +28,16 @@ class Requirements(unittest.TestCase):
             (self.root / name).touch()
 
     def check(self, system="Linux", engine="engine", programs=lambda name: name, libraries=lambda name: True, release=None, rebuild=True):
-        def answer(*command):
-            if command[0] == "pkg-config":
-                return "" if libraries(command[-1]) else None
-            return VERSIONS.get(command[0])
+        def run(command, **options):
+            if command[1] == "--version":
+                version = VERSIONS[command[0]]
+                return subprocess.CompletedProcess(command, 0 if version else 1, stdout=version)
+            if command[:2] == ["pkg-config", "--exists"]:
+                return subprocess.CompletedProcess(command, 0 if libraries(command[2]) else 1)
+            self.assertEqual(command[:2], ["swift", "package"])
+            return subprocess.CompletedProcess(command, 0)
 
-        with mock.patch.object(requirements.shutil, "which", programs), mock.patch.object(requirements, "answer", answer), mock.patch.object(requirements, "distribution", lambda: release or {}):
+        with mock.patch.object(requirements.shutil, "which", programs), mock.patch.object(subprocess, "run", run), mock.patch.object(requirements, "distribution", lambda: release or {}):
             try:
                 calls, ffmpeg = ([self.root / "calls"], [self.root / "ffmpeg"]) if rebuild else ([], [])
                 requirements.check(self.root, system, self.root / engine, calls, ffmpeg)
@@ -55,7 +59,7 @@ class Requirements(unittest.TestCase):
                     self.assertIn("binary property list", message)
 
     def test_everything_that_is_missing_is_named_at_once(self):
-        message = self.check(engine="nowhere", programs=lambda name: None, libraries=lambda name: False)
+        message = self.check(engine="nowhere", programs=lambda name: None, libraries=lambda name: False, release={"ID": "debian"})
         for part in ("git is not on PATH", "swift is not on PATH", "cargo is not on PATH", "rustup is not on PATH", "cc, ", "clang-18", "gperf", "pkg-config", "libxkbcommon-x11-dev", "libxtst-dev", "the engine is not staged"):
             self.assertIn(part, message)
 
@@ -69,6 +73,9 @@ class Requirements(unittest.TestCase):
         missing = lambda name: name != "alsa"
         self.assertIn("sudo apt-get install libasound2-dev", self.check(libraries=missing, release={"ID": "ubuntu", "ID_LIKE": "debian"}))
         self.assertIn("sudo dnf install alsa-lib-devel", self.check(libraries=missing, release={"ID": "fedora"}))
+        arch = self.check(libraries=missing, release={"ID": "arch"})
+        self.assertIn("missing development files: alsa", arch)
+        self.assertNotIn("install them with", arch)
         old = self.check(programs=lambda name: None if name == "clang-18" else name, release={"ID": "debian", "VERSION_ID": "12"})
         self.assertIn("apt.llvm.org", old)
 
