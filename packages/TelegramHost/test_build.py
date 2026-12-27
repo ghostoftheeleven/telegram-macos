@@ -1212,14 +1212,15 @@ class FfmpegPreflightTests(unittest.TestCase):
         self.root = Path(scratch.name).resolve()
         self.output = self.root / "app"
         self.output.mkdir(parents=True)
-        (self.root / "grammars.dat").write_text("words")
         self.jobs, self.began, self.films, self.commands = 4, [], [], []
         self.machine, self.present = "AMD64", {"git", "swift", "cargo", "plutil"}
         self.engine = self.root / "engine"
-        for path in ("engine/Package.swift", "engine/native/Cargo.toml", "packages/Loom/Devkit/gpui/Cargo.toml", "third-party/widget-sandbox/Package.swift", "submodules/tlottie/Cargo.toml", "submodules/tinyasr/Cargo.toml"):
+        self.grammars = self.root / "submodules/libprisma/libprisma/grammars.dat"
+        for path in ("engine/Package.swift", "engine/native/Cargo.toml", "packages/Loom/Devkit/gpui/Cargo.toml", "third-party/widget-sandbox/Package.swift",
+                     "submodules/tlottie/Cargo.toml", "submodules/tinyasr/Cargo.toml", self.grammars):
             self.write(path)
         changed = {"ROOT": self.root, "CALL_ENGINE": self.root / "core-xprojects/calls/build", "FFMPEG": self.root / "core-xprojects/ffmpeg/build",
-                   "GRAMMARS": self.root / "grammars.dat", "PACKAGE": self.root / "packages/TelegramHost", "PROGRAM": str,
+                   "GRAMMARS": self.grammars, "PACKAGE": self.root / "packages/TelegramHost", "PROGRAM": str,
                    "run": self.run_command, "products": lambda *_, **__: self.output, "app_information": lambda *_, **__: {"SOURCE": "DEBUG"},
                    "build_helpers": lambda *_, **__: None, "check_helpers": self.check_helpers, "build_ffmpeg": self.build_ffmpeg}
         for name, value in changed.items():
@@ -1300,6 +1301,15 @@ class FfmpegPreflightTests(unittest.TestCase):
         self.assertEqual(self.start(), "the call engine build began")
         self.assertEqual(self.began, [self.jobs])
         self.assertEqual(self.films, [])
+
+    def test_missing_grammars_reports_the_checkout_even_with_a_ready_call_library(self):
+        self.library()
+        self.ffmpeg_header()
+        self.grammars.unlink()
+        command = f"{requirements.SSH_FREE} submodules/libprisma"
+        self.assertIn(command, self.start("--only-app"))
+        self.assertIn(f"grammars.dat colours the code in messages and is missing: {command}", self.start("--unchecked"))
+        self.assertEqual(self.commands, [])
 
     def test_interrupted_windows_calls_need_tools_and_can_retry_with_or_without_the_dll(self):
         self.machine = "ARM64"

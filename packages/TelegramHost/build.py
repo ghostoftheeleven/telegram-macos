@@ -40,7 +40,7 @@ HELPER_LIBRARIES = [("loom-media/build.sh", "loom_media", "packages/Loom/Devkit/
 HELPERS = {"CallsMediaIsolation": ["CallAudioService", "CallPartsService", "CallVideoService"], "DocumentXPC": ["DocumentService", "DocumentFastService"] + (["DocumentRecognitionService"] if SYSTEM != "Windows" else []), "ImageDecodeXPC": ["ImageDecodeService"], "LiveCaptions": ["LiveCaptionsService"], "LoomApps": ["loom-app-host"], "LoomCompilerXPC": ["LoomAssetService", "LoomCompileService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["LottieRenderService", "CodeHighlightService"]}
 OFFICIAL_SKINS = ROOT / "skins/OfficialSkins"
 UNRECORDED = set()
-GRAMMARS = ROOT / "submodules/libprisma/libprisma/grammars.dat"
+GRAMMARS = ROOT / requirements.GRAMMARS
 SYSTEM_HEADERS = Path("/usr/include")
 
 
@@ -482,7 +482,7 @@ def main():
     elif not options.engine:
         sys.exit("Stage the engine first: python3 -B tools/engine/stage.py <folder>, then pass --engine <folder>")
     if SYSTEM != "Darwin" and not GRAMMARS.is_file():
-        sys.exit(f"{GRAMMARS.name} colours the code in messages and is missing: git submodule update --init submodules/libprisma")
+        sys.exit(f"{GRAMMARS.name} colours the code in messages and is missing: {requirements.SSH_FREE} submodules/libprisma")
     engine, scratch = options.engine.resolve(), options.scratch.resolve()
     helpers, last = scratch / "helpers", scratch / "last-build.json"
     if not options.test:

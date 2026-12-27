@@ -9,7 +9,7 @@ import requirements
 
 class CheckoutTests(unittest.TestCase):
     paths = ("packages/Loom/Devkit/gpui/Cargo.toml", "third-party/widget-sandbox/Package.swift",
-             "submodules/tlottie/Cargo.toml", "submodules/tinyasr/Cargo.toml",
+             "submodules/tlottie/Cargo.toml", "submodules/tinyasr/Cargo.toml", "submodules/libprisma/libprisma/grammars.dat",
              "submodules/tg_owt/CMakeLists.txt", "submodules/tgcalls/tgcalls",
              "submodules/telegram-ios/submodules/.keep", "submodules/telegram-ios/third-party/td/td/CMakeLists.txt")
 
@@ -28,7 +28,8 @@ class CheckoutTests(unittest.TestCase):
 
     def test_native_helper_checkouts(self):
         for system in ("Linux", "Windows", "Darwin"):
-            for absent in ((), ("submodules/tlottie",), ("submodules/tinyasr",), ("submodules/tlottie", "submodules/tinyasr")):
+            for absent in ((), ("submodules/tlottie",), ("submodules/tinyasr",), ("submodules/libprisma",),
+                           ("submodules/tlottie", "submodules/tinyasr"), ("submodules/tinyasr", "submodules/libprisma")):
                 with self.subTest(system=system, absent=absent):
                     self.assertEqual(self.check(system, absent), self.expected(absent if system != "Darwin" else ()))
 
