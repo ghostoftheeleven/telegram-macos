@@ -436,6 +436,25 @@ Text(title).onTap { emit("Separator()") }''')
         self.assertIn("expected 1 == 2", problems[0])
         self.assertEqual(seen[0][1], "1")
 
+    def test_long_values_do_not_hide_test_locations(self):
+        screen = self.screen("plain", "Page()")
+        first = "C:\\My App\\plain.test.loom:17 captions: expectation failed: "
+        second = "/my app/plain.test.loom:42 table rows: expectation failed: "
+        output = "3 passed, 2 failed\n" + first + "row\n" * 600 + "expected 12\n" + second + "x" * 9000 + "expected 23"
+        with patch.object(verify, "run", return_value=(1, output)):
+            for runner in (str(self.fake_desktop_runner()), ""):
+                with self.subTest(runner=runner), patch.dict(os.environ, LOOM_DESKTOP_BIN=runner, LOOM_BIN="loom"):
+                    problems, _ = verify.check_test(screen, "builtin", None, {})
+                    message, = problems
+                    for part in ("3 passed, 2 failed", first, "expected 12", second, "expected 23"):
+                        self.assertIn(part, message)
+                    self.assertEqual(len(message.splitlines()), 4)
+                    self.assertLess(len(message), 1800)
+
+    def test_runner_error_without_locations_keeps_its_tail(self):
+        output = "warning\n" * 200 + "cannot load prelude"
+        self.assertEqual(verify.test_diagnostics(output), output[-800:])
+
     def test_desktop_runner_reports_unavailable_runner(self):
         screen = self.screen("plain", "Page()")
         screen.with_suffix(".test.loom").touch()
@@ -469,6 +488,8 @@ Text(title).onTap { emit("Separator()") }''')
         seen_themes = []
 
         def run_changed_layout(command, env):
+            if command[1] == "diff":
+                return 0, '{"changes":[]}'
             is_prior = Path(command[1]).is_relative_to(prior_root)
             if "--validate" in command:
                 issues = [] if is_prior else [{"rule": "clipping", "element": "Title", "detail": "overflow", "theme": "dark"}]
@@ -486,7 +507,7 @@ Text(title).onTap { emit("Separator()") }''')
             tree.write_text("[]")
             return 0, ""
 
-        with patch.dict(os.environ, LOOM_DESKTOP_BIN=str(runner)), patch.object(verify, "run", side_effect=run_changed_layout):
+        with patch.dict(os.environ, LOOM_DESKTOP_BIN=str(runner), LOOM_BIN="loom"), patch.object(verify, "run", side_effect=run_changed_layout):
             problems, shots = verify.check_shots(screen, "builtin", None, {}, reference=(prior_root, {}))
         self.assertEqual(sorted(shots), ["plain/plain-default-dark.png", "plain/plain-default.png"])
         self.assertEqual(len(problems), 1, problems)

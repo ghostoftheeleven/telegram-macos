@@ -389,6 +389,15 @@ def run_desktop_shots(runner, file, skin, profiles, folder, root=None):
     return failures
 
 
+def test_diagnostics(output):
+    heading, *failures = re.split(r"(?m)^(?=.+\.loom:\d+ )", output.strip())
+    lines = [heading[-800:].rstrip()] if heading else []
+    for failure in failures:
+        line = failure.rstrip().replace("\n", " ")
+        lines.append(line if len(line) <= 800 else line[:400] + " … " + line[-400:])
+    return "\n".join(lines)
+
+
 def check_test(file, skin, out, profiles):
     if use_desktop_runner():
         runner = desktop_runner_path()
@@ -397,10 +406,10 @@ def check_test(file, skin, out, profiles):
         env = desktop_environment(skin, file.stem)
         prelude = desktop_prelude(file, profiles)
         code, output = run([runner, "--test", file, "--prelude", prelude, *desktop_strings()], env)
-        return ([f"{skin}/{file.stem}: LoomDesktop test failed\n{output.strip()[-800:]}"] if code else []), {}
+        return ([f"{skin}/{file.stem}: LoomDesktop test failed\n{test_diagnostics(output)}"] if code else []), {}
     env = screen_environment(file)
     code, output = run([env["LOOM_BIN"], "test", file, *screen_arguments(file, profiles)], env)
-    return ([f"{file.stem}: loom test failed\n{output.strip()[-800:]}"] if code else []), {}
+    return ([f"{file.stem}: loom test failed\n{test_diagnostics(output)}"] if code else []), {}
 
 
 def base_tree(revision, scratch):
