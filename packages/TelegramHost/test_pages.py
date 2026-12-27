@@ -173,8 +173,36 @@ OtherHooks.run = run"""}
                 result = pages.clicks("Telegram", [{"id": "sample", "state": {"peerId": 10}}], jobs, 30)
                 self.assertEqual(result, "Page\tControl\tAnswer\nsample\tSwitch\tchanged\nsample\tVideo\tmenu\nsample\tVideo > All\tchanged\n")
 
+    def test_a_missing_menu_trigger_gets_a_fresh_sample_without_repeating_a_sent_press(self):
+        presses = []
+
+        def start(program, requests):
+            lines = []
+            removed = False
+            for page in requests:
+                path = page["click"]
+                lines.append("page-opens sample")
+                if not path:
+                    result = {"controls": ["A", "B"]}
+                elif removed:
+                    result = {"answer": "unavailable"}
+                else:
+                    presses.append(path)
+                    lines += ["page-press", "page-press"]
+                    result = {"answer": "changed"}
+                    removed = True
+                lines += ["page-shown " + json.dumps(result), "page-closed sample"]
+            return program.follow(None, Pipe(*lines, "page-end"), requests)
+
+        paths = [["A", "Remove"], ["B", "Remove"]]
+        with patch.object(pages.Program, "start", start):
+            run = pages.Program("Telegram", "day", [{"id": "sample", "click": path} for path in paths], 30).press()
+        self.assertEqual(presses, paths)
+        self.assertEqual([run.results[("sample", *path)]["answer"] for path in paths], ["changed", "changed"])
+
     def test_only_a_missing_first_press_gets_one_fresh_sample(self):
-        for path, events, attempts in [(["A"], [], 2), (["A", "B"], [], 1), (["A"], ["page-press"], 1),
+        for path, events, attempts in [([], [], 1), (["A"], [], 2), (["A", "B"], [], 2), (["A"], ["page-press"], 1),
+                                       (["A", "B"], ["page-press"], 1), (["A", "B"], ["page-effect external link"], 1),
                                        (["A"], ["page-action setup"], 1), (["A"], ["error loading"], 1)]:
             starts = []
 

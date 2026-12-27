@@ -233,11 +233,11 @@ class Program:
         self.run()
         for page in self.pages:
             path = page["click"]
-            if len(path) != 1:
+            if not path:
                 continue
             key = (page["id"], *path)
             result = self.results[key]
-            if not result.get("pressed") and answer(result) == "unavailable":
+            if not result.get("pressed") and "effect" not in result and answer(result) == "unavailable":
                 fresh = Program(self.path, self.theme, [page | {"click": []}, page], self.limit).run()
                 self.results[key] = fresh.results[key]
         return self
