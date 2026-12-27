@@ -12,6 +12,7 @@ pub mod function;
 pub mod jbig2;
 pub mod jpeg;
 mod lexer;
+mod marks;
 pub mod matrix;
 pub mod names;
 mod object;
@@ -19,6 +20,7 @@ mod painter;
 pub mod picture;
 mod shading;
 mod tables;
+mod work;
 
 pub use document::Document;
 pub use file::{File, MAX_INPUT, MAX_PIXELS, Page, PageBox, PageObjects};

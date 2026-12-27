@@ -175,10 +175,13 @@ public enum LoomModals {
         }
         return nil
     }
-    public static func closeAll(in window: PlatformWindow? = nil) {
-        for modal in LoomDocumentModal.presented where (modal.content as? ModalPresentable)?.closable == true {
-            if window.map({ ($0 as? HandlerWindow).map { modal.isPresented(in: $0.native()) } ?? false }) ?? true { modal.close() }
-        }
+    public static func keep(_ page: AnyObject, in window: PlatformWindow) {
+        for case let box as LoomScreenModal in controllers(in: window) { box.keptPages.append(page) }
+    }
+    public static func closeAll(in window: PlatformWindow? = nil) { closable(in: window).forEach { $0.close() } }
+    public static func dismissAll(in window: PlatformWindow) { closable(in: window).forEach { ($0.content as? ModalPresentable)?.modalBackgroundClick() } }
+    private static func closable(in window: PlatformWindow?) -> [LoomDocumentModal] {
+        LoomDocumentModal.presented.filter { modal in (modal.content as? ModalPresentable)?.closable == true && window.map { ($0 as? HandlerWindow).map { modal.isPresented(in: $0.native()) } ?? false } ?? true }
     }
 }
 
@@ -245,7 +248,7 @@ public protocol ModalPresentable: LoomDocumentModalContent, LoomPresentable {
     func modalBackgroundClick()
 }
 
-public extension ModalPresentable {
+public extension LoomPresentable {
     func adoptAnalyticsPresentation(_ context: AnalyticsContext, presentation existing: AnalyticsPresentation? = nil, onDeinit finish: (() -> Void)? = nil) {
         analyticsContext = context
         (self as? LoomScreenModal)?.screen.analyticsContext = context
@@ -477,7 +480,7 @@ public extension ModalPresentable {
         traits.visualEffect = isVisualEffectBackground
         traits.accepts = interactions?.accept != nil
         traits.cancels = interactions?.cancel != nil
-        traits.focus = self is LoomNavigationHost ? nil : becomeFirstResponder()
+        traits.focus = (self as? LoomNavigationHost).map { $0.controller.becomeFirstResponder() } ?? becomeFirstResponder()
         return traits
     }
     func modalChrome(bounds: NSSize) -> LoomDocumentModal.Chrome {
@@ -527,10 +530,12 @@ public extension ModalPresentable {
 
 public extension LoomNavigationHost {
     var asksWhenReplaced: Bool { stack.contains { ($0 as? LoomScreenController)?.asksWhenReplaced == true } }
-    func asksBeforeReplacing(then replace: @escaping () -> Void) -> Bool {
-        stack.reversed().contains { ($0 as? LoomScreenController)?.asksBeforeLeaving(then: replace) == true }
+    func asksBeforeReplacing(keeping count: Int = 0, then replace: @escaping () -> Void) -> Bool {
+        stack.dropFirst(count).reversed().contains { ($0 as? LoomScreenController)?.asksBeforeLeaving(then: replace) == true }
     }
-    func replacing(_ replace: @escaping () -> Void) { if !asksBeforeReplacing(then: replace) { replace() } }
+    func replacing(keeping count: Int = 0, _ replace: @escaping () -> Void) {
+        if !asksBeforeReplacing(keeping: count, then: replace) { replace() }
+    }
 }
 
 extension LoomNavigationHost: ModalPresentable {
@@ -651,6 +656,7 @@ extension LoomModals {
             guard let window = window as? HandlerWindow else { return }
             let priority = (content as? LoomScreenModal)?.responderPriority ?? .modal
             window.set(.mouseDown, with: owner, priority: priority) { [weak modal = owner as? LoomDocumentModal] in modal?.waits(at: $0) == true ? .invoked : .rejected }
+            if bindings.responder != nil { window.set(responder: { nil }, with: owner, priority: priority) }
             if let responder = bindings.responder { window.set(responder: responder, with: owner, priority: priority, ignoreKeys: [.Home, .End, .PageUp, .PageDown]) }
             if let any = bindings.any { window.set(.All, nil, with: owner, priority: priority) { _ in ModalChromeState.handlerResult(any()) } }
             if let escape = bindings.escape { window.set(.Escape, nil, with: owner, priority: priority) { _ in ModalChromeState.handlerResult(escape()) } }

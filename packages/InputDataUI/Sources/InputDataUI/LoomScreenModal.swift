@@ -9,6 +9,7 @@ open class LoomScreenModal: ModalPresentable {
     public var modal: LoomDocumentModal?
     public var analyticsContext: AnalyticsContext?
     public var onDeinit: (() -> Void)?
+    var keptPages: [AnyObject] = []
     public var analyticsScreen: AnalyticsScreen?
     public var agentScreen: LoomScreenReport { currentPage.agentScreen }
     public var modalFrame: NSRect
@@ -283,7 +284,7 @@ open class LoomScreenModal: ModalPresentable {
         applyButtonState(force: true)
         if changed("modalBackground") || changed("modalListBackground") || changed("border") { modal?.updateAppearance() }
         if changed("width") {
-            let width = CGFloat(meta["width"]?.asDouble ?? LoomSkinHost.modalWidth(chromeScreenId))
+            let width = CGFloat(meta["width"]?.asDouble ?? LoomSkinHost.modalWidth(screen.screenId))
             screen._frameRect.size.width = isFixedSize ? width : max(Self.minimumWidth, width)
         }
         if isFixedSize, changed("height"), let height = meta["height"]?.asDouble { screen._frameRect.size.height = CGFloat(height) }

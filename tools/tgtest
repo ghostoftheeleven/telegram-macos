@@ -288,6 +288,8 @@ def main(arguments):
             return 2
     else:
         plan = {os.path.join(ROOT, "packages", "Loom"): []}
+    if subprocess.call(["bash", os.path.join(ROOT, "rust", "app", "build.sh")]) != 0:
+        return 1
     scratch = tempfile.mkdtemp(prefix="tgtest-")
     passed = True
     for owner, classes in sorted(plan.items()):

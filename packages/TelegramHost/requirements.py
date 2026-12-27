@@ -90,12 +90,13 @@ def distribution():
         return {}
 
 
-def install_command(packages):
-    release = distribution()
+def install_command(packages: list[tuple[str, str]], release: dict[str, str]) -> str | None:
     family = {release.get("ID", ""), *release.get("ID_LIKE", "").split()}
     if family & {"fedora", "rhel"}:
         return "sudo dnf install " + " ".join(sorted({dnf for _, dnf in packages}))
-    return "sudo apt-get install " + " ".join(sorted({apt for apt, _ in packages}))
+    if family & {"debian", "ubuntu"}:
+        return "sudo apt-get install " + " ".join(sorted({apt for apt, _ in packages}))
+    return None
 
 
 def linux_problems(tools, libraries):
@@ -108,23 +109,34 @@ def linux_problems(tools, libraries):
         packages += [TOOL_PACKAGES[tool] for tool in missing]
     if shutil.which("pkg-config") is None:
         missing = list(libraries)
-        problems.append("pkg-config is not on PATH, so the libraries could not be looked for; the command below installs all of them")
+        problems.append("pkg-config is not on PATH; after installing it, check development files for: " + ", ".join(missing))
         packages.append(TOOL_PACKAGES["pkg-config"])
     else:
-        missing = [name for name in libraries if answer("pkg-config", "--exists", name) is None]
+        missing = []
+        for name in libraries:
+            try:
+                result = subprocess.run(["pkg-config", "--exists", name], capture_output=True)
+                if result.returncode == 1:
+                    missing.append(name)
+                else:
+                    result.check_returncode()
+            except (OSError, subprocess.CalledProcessError) as error:
+                problems.append(f"pkg-config could not check {name}: {error}")
+                break
         if missing:
             problems.append(f"missing development files: {', '.join(missing)}")
     packages += [libraries[name] for name in missing]
     if packages:
-        problems.append(f"install them with: {install_command(packages)}")
         release = distribution()
+        command = install_command(packages, release)
+        if command:
+            problems.append(f"install them with: {command}")
         if (release.get("ID"), release.get("VERSION_ID")) == ("debian", "12") and any(apt.endswith("-18") for apt, _ in packages):
             problems.append("Debian 12 has no LLVM 18: add it from https://apt.llvm.org first")
     return problems
 
 
 def windows_link_problems(root):
-    # Source archives and non-Git fixtures have no index to inspect.
     if not (root / ".git").exists():
         return []
     def git(*args):
@@ -143,7 +155,6 @@ def windows_link_problems(root):
         meta, name = entry.split(b"\t", 1)
         _, oid, stage = meta.split()
         name = os.fsdecode(name)
-        # Tests are not built by default; InlineStickersShare generates this source on Windows.
         if stage != b"0" or not name.endswith(".swift") or "Tests" in name.split("/") or name == "packages/InlineStickerLayer/Sources/InlineStickersShare/InlineStickersContext.swift":
             continue
         path = root / name
@@ -210,6 +221,18 @@ def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg):
     problems, hints = [], []
     unfinished = bool(engine) and (engine / "cache/unfinished").exists()
     engine_staged = bool(engine) and not unfinished and (engine / "Package.swift").is_file() and (engine / "native/Cargo.toml").is_file()
+    if engine_staged:
+        try:
+            manifest = (engine / "Package.swift").read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as error:
+            problems.append(f"cannot read {engine / 'Package.swift'}: {error}")
+        else:
+            match = re.search(r'^let servicesPackage = "([^"]+)"$', manifest, re.MULTILINE)
+            services = Path(match[1]) if match else None
+            expected = (root / "packages/PlatformServices").resolve()
+            if services and services.is_absolute() and services.resolve() != expected:
+                problems.append(f"the engine uses {services} but this checkout uses {expected}. "
+                                "Run tools/engine/stage.py from this checkout and pass its output folder to --engine")
     if not engine_staged and sys.version_info < PYTHON:
         hints.append(f"Python is {platform.python_version()}, tools/engine/stage.py is made for {'.'.join(map(str, PYTHON))} or newer")
     if shutil.which("git") is None:

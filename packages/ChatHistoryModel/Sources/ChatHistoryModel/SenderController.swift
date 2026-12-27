@@ -60,13 +60,21 @@ public enum Sender {
     }
 
     private static func preparedText(_ state: ChatTextInputState) -> ChatTextInputState {
-        let input = state.attributes.isEmpty ? ChatTextInputState(inputText: state.inputText.trimmed) : state
-        guard FastSettings.isPossibleReplaceEmojies else { return input }
-        let replacements = input.inputText.emojiShortcutReplacements(skipping: input.literalRanges)
-        guard !replacements.isEmpty else { return input }
-        var replaced = replacements.reversed().reduce(input.textInputState()) { $0.replacingCharacters(in: $1.range.location ..< NSMaxRange($1.range), with: $1.emoji) }
-        replaced.selectionRange = 0 ..< replaced.length
-        return replaced.textInputState()
+        guard FastSettings.isPossibleReplaceEmojies else {
+            return state.attributes.isEmpty ? ChatTextInputState(inputText: state.inputText.trimmed) : state
+        }
+        return state.expandingEmojiShortcuts(handle: emojiShortcutsHandle)
+    }
+
+    private static func outgoingParts(_ input: ChatTextInputState) -> [ChatTextInputState] {
+        if let parts = input.messageParts(limit: 4096) { return parts }
+        let draft = input.textInputState()
+        var start = 0
+        return cut_long_message(input.inputText, 4096).map { message in
+            let end = start + message.utf16.count
+            defer { start = end }
+            return draft.fragment(in: start ..< end).textInputState()
+        }
     }
 
     public static func textMessageCount(_ state: ChatTextInputState) -> Int {
@@ -75,7 +83,6 @@ public enum Sender {
     }
 
     public static func enqueue(input:ChatTextInputState, context: any AccountContextProtocol, peerId:PeerId, replyId:EngineMessageReplySubject?, threadId: Int64?, replyStoryId: StoryId? = nil, disablePreview:Bool = false, linkBelowMessage: Bool = false, largeMedia: Bool? = nil, silent: Bool = false, atDate:Date? = nil, repeatPeriod: Int32? = nil, sendAsPeerId: PeerId? = nil, mediaPreview: TelegramMediaWebpage? = nil, emptyHandler:(()->Void)? = nil, customChatContents: ChatCustomContentsProtocol? = nil, messageEffect: AvailableMessageEffects.MessageEffect? = nil, sendPaidMessageStars: StarsAmount? = nil, suggestPost: ChatInterfaceState.ChannelSuggestPost? = nil, ephemeralBotPeerId: PeerId? = nil, observedResult: ((Int, [MessageId?]) -> Void)? = nil) -> Signal<[MessageId?],NoError> {
-        var inset = 0
         let dynamicEmojiOrder = context.stickerSettings.dynamicPackOrder
         let emojiText = input.inputText.fixed
         var input = preparedText(input)
@@ -97,9 +104,7 @@ public enum Sender {
         
         
 
-        let mapped = cut_long_message( input.inputText, 4096).compactMap { message -> EnqueueMessage? in
-            let subState = input.subInputState(from: NSMakeRange(inset, message.length))
-            inset += message.length
+        let mapped = outgoingParts(input).compactMap { subState -> EnqueueMessage? in
             
 
             var attributes: [MessageAttribute] = [textEntities(for: subState, peerId: peerId)] + deliveryAttributes(peerId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendAsPeerId: sendAsPeerId, paidStars: sendPaidMessageStars)
@@ -495,15 +500,12 @@ public enum Sender {
         }
         
         if let input = additionText {
-            var inset:Int = 0
             var input:ChatTextInputState = input
             
             if input.attributes.isEmpty {
                 input = ChatTextInputState(inputText: input.inputText.trimmed)
             }
-            let mapped = cut_long_message( input.inputText, 4096).map { message -> EnqueueMessage in
-                let subState = input.subInputState(from: NSMakeRange(inset, message.length))
-                inset += message.length
+            let mapped = outgoingParts(input).map { subState -> EnqueueMessage in
 
                 let attributes: [MessageAttribute] = [textEntities(for: subState, peerId: peerId)] + deliveryAttributes(peerId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendAsPeerId: sendAsPeerId, paidStars: sendPaidMessageStars)
                 return EnqueueMessage.message(text: subState.inputText, attributes: attributes, inlineStickers: subState.inlineMedia, mediaReference: nil, threadId: threadId, replyToMessageId: replyId, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: dynamicEmojiOrder ? subState.upstairCollections : [])

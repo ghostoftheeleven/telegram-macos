@@ -603,7 +603,6 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         installScheduledModeInteractions()
     }
 
-    var carryComposerOnThreadSwitch: Bool = false
     public func pageLayout(_ frame: NSRect, previous: NSRect?, inset: CGFloat, curve: LoomCurve?) {
         guard previous != frame || genericView.currentHeaderInset != inset else { return }
         genericView.currentHeaderInset = inset
@@ -783,6 +782,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         chatInteraction.saveState(scrollState: immediateScrollState())
 
         context.window.removeAllHandlers(for: self)
+        if chatInteraction.hiddenChatsFloor == nil { LoomModals.keep(self, in: context.window) }
 
         if let window = window {
             if window !== context.window {

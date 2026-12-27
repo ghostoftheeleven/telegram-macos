@@ -94,7 +94,10 @@ class BuildTests(unittest.TestCase):
             return f"{folder}\n"
         name = command[command.index("--product") + 1]
         folder.mkdir(exist_ok=True)
-        (folder / build.PROGRAM(name)).write_text(f"{name} {len(self.built)}")
+        program = folder / build.PROGRAM(name)
+        program.write_text(f"{name} {len(self.built)}")
+        if build.SYSTEM == "Linux":
+            program.chmod(0o755)
         self.built.append(name)
 
     def helpers(self):
@@ -584,6 +587,70 @@ class BuildTests(unittest.TestCase):
     def test_an_unchanged_app_still_needs_the_ready_helpers(self):
         self.check_ready_programs()
 
+    @unittest.skipIf(sys.platform == "win32", "Unix execute bits")
+    def test_only_app_rejects_a_cached_helper_that_cannot_run(self):
+        self.build_program()
+        self.assertEqual(self.build_program("--only-app"), [])
+        cached = self.ready / "FilmService/FilmService"
+        cached.chmod(0o644)
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.build_program("--only-app")
+        self.assertEqual(self.built, [])
+        self.assertFalse((self.ready.parent / "last-build.json").exists())
+        self.assertTrue(os.access(self.output / "FilmService", os.X_OK))
+        self.assertEqual(self.build_program(), ["cargo", "FilmService"])
+        self.assertTrue(os.access(cached, os.X_OK))
+        self.assertEqual(self.build_program("--only-app"), [])
+
+    @unittest.skipIf(sys.platform == "win32", "Unix execute bits")
+    def test_a_matching_build_record_still_needs_runnable_helpers(self):
+        self.build_program()
+        installed = self.output / "FilmService"
+        cached = self.ready / "FilmService/FilmService"
+        product = self.root / "packages/Films/bin/FilmService"
+        run = build.run
+
+        def relink(*command, **options):
+            if "--product" in command:
+                self.assertFalse(product.exists())
+            return run(*command, **options)
+
+        with patch.object(build.unchanged, "program", return_value=str(self.output / "Telegram")):
+            installed.chmod(0o644)
+            self.assertEqual(self.build_program("--only-app"), ["cargo"])
+            self.assertTrue(os.access(installed, os.X_OK))
+            cached.chmod(0o644)
+            product.chmod(0o644)
+            with patch.object(build, "run", relink):
+                self.assertEqual(self.build_program(), ["cargo", "FilmService"])
+        self.assertTrue(os.access(installed, os.X_OK))
+        self.assertEqual(self.build_program(), [])
+
+    @unittest.skipIf(sys.platform == "win32", "Unix execute bits")
+    def test_a_build_without_execute_permission_keeps_the_installed_helper(self):
+        self.build_program()
+        installed = self.output / "FilmService"
+        product = self.root / "packages/Films/bin/FilmService"
+        before = installed.read_bytes()
+        (self.ready / "FilmService/FilmService").chmod(0o644)
+        run = build.run
+
+        def build_without_permission(*command, **options):
+            result = run(*command, **options)
+            if "--product" in command:
+                product.chmod(0o644)
+            return result
+
+        with patch.object(build, "run", build_without_permission), patch.object(shutil, "copy2", wraps=shutil.copy2) as copy:
+            with self.assertRaisesRegex(SystemExit, "FilmService"):
+                self.build_program()
+            self.assertFalse(any(call.args[0] == product for call in copy.call_args_list))
+        self.assertTrue((self.ready / "FilmService" / stamp.NAME).is_file())
+        self.assertEqual(self.built, ["cargo", "FilmService"])
+        self.assertFalse((self.ready.parent / "last-build.json").exists())
+        self.assertEqual(installed.read_bytes(), before)
+        self.assertTrue(os.access(installed, os.X_OK))
+
     def test_an_unchanged_windows_app_still_needs_the_ready_helpers(self):
         self.shared_windows_build()
         self.check_ready_programs()
@@ -595,6 +662,17 @@ class BuildTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "older: PhotoService"):
             self.build_program("--only-app")
 
+    def test_the_host_prepares_each_native_library_once(self):
+        with patch.object(build, "rust_library", return_value=True) as library:
+            self.build_program()
+        names = [name for _, name, _, _ in build.HELPER_LIBRARIES]
+        self.assertCountEqual([call.args[1] for call in library.call_args_list], ["telegram_speech", *names])
+
+    def test_packaging_the_helpers_directly_also_prepares_the_rust_bridge(self):
+        with patch.object(build, "rust_library", return_value=True) as library:
+            self.helpers()
+        self.assertIn("loom_bridge", [call.args[1] for call in library.call_args_list])
+
     def test_only_the_app_needs_helpers_of_the_same_sources(self):
         with self.assertRaisesRegex(SystemExit, "PhotoService, FilmService"):
             self.check()
@@ -605,6 +683,8 @@ class BuildTests(unittest.TestCase):
             self.check()
         self.helpers()
         with patch.object(build, "rust_library", lambda script, name, *_, **options: name != "tlottie"), self.assertRaisesRegex(SystemExit, "older: tlottie[.]"):
+            self.check()
+        with patch.object(build, "rust_library", lambda script, name, *_, **options: name != "loom_bridge"), self.assertRaisesRegex(SystemExit, "older: loom_bridge[.]"):
             self.check()
 
     def test_only_the_app_names_a_native_folder_that_nothing_says_how_it_was_built(self):
@@ -979,7 +1059,7 @@ class ResourceStagingTests(unittest.TestCase):
                 OFFICIAL_SKINS=root / "skins/OfficialSkins", GRAMMARS=root / "submodules/libprisma/libprisma/grammars.dat",
                 LIBRARY=root / "packages/Loom/target/release", SYSTEM_HEADERS=self.root / "headers", SYSTEM="Linux", PROGRAM=str, run=run, products=lambda *_, **__: self.output,
                 call_engine=lambda *_, **__: root / "calls/lib", rust_library=lambda *_, **__: True,
-                app_information=lambda *_, **__: {"SOURCE": "DEBUG"}, build_helpers=lambda *_, **__: True), contextlib.redirect_stdout(io.StringIO()) as printed:
+                app_information=lambda *_, **__: {"SOURCE": "DEBUG"}, HELPERS={}, build_helpers=lambda *_, **__: True), contextlib.redirect_stdout(io.StringIO()) as printed:
             build.main()
         return printed.getvalue().splitlines()[-1]
 
@@ -1328,6 +1408,8 @@ class FfmpegPreflightTests(unittest.TestCase):
         self.assertIn("is left from a build that stopped before its end", self.start())
         self.assertEqual(self.began, [self.jobs, self.jobs])
 
+    @patch.object(requirements, "APP_LIBRARIES", {})
+    @patch.object(requirements, "CALL_LIBRARIES", {})
     def test_linux_calls_only_check_the_interruption_of_the_selected_architecture(self):
         self.machine = "x86_64"
         self.present.update(("rustup", "cc", "pkg-config"))
@@ -1344,6 +1426,26 @@ class FfmpegPreflightTests(unittest.TestCase):
         self.call_checkouts()
         self.present.update(requirements.CALL_TOOLS)
         self.assertEqual(self.start(system="Linux"), "the call engine build began")
+
+    def test_engine_from_another_checkout_stops_before_building(self):
+        self.library()
+        self.ffmpeg_header()
+        services = self.root / "packages/PlatformServices"
+        other = self.root / "other checkout/packages/PlatformServices"
+        services.mkdir(parents=True)
+        other.mkdir(parents=True)
+        manifest = self.engine / "Package.swift"
+        manifest.write_text(f'let servicesPackage = "{other.as_posix()}"\n', encoding="utf-8")
+        for arguments in ((), ("--only-app",)):
+            with self.subTest(arguments=arguments):
+                message = self.start(*arguments)
+                self.assertIn(str(other), message)
+                self.assertIn(str(services), message)
+                self.assertIn("tools/engine/stage.py", message)
+                self.assertEqual(self.began, [])
+                self.assertEqual(self.commands, [])
+        manifest.write_text(f'let servicesPackage = "{services.as_posix()}"\n', encoding="utf-8")
+        self.assertEqual(self.start("--only-app"), "only-app went past the preflight")
 
     def test_interrupted_engine_staging_stops_both_builds_until_restaged(self):
         self.library()
@@ -1498,15 +1600,35 @@ class FfmpegPreflightTests(unittest.TestCase):
 
 
 class ChannelTests(unittest.TestCase):
-    def conditions(self, system, configuration):
+    def app_build(self, system, configuration):
         arguments = ["build.py", "--engine", "engine", "--unchecked", "--configuration", configuration]
+        scripts = []
+
+        def library(script, *args):
+            scripts.append(script)
+            return True
+
         with patch.dict(os.environ), patch.object(sys, "argv", arguments), patch.object(shutil, "copyfile"), \
-                patch.multiple(build, SYSTEM=system, GRAMMARS=Path(__file__), call_engine=lambda *_: build.CALL_ENGINE, rust_library=lambda *_: True,
+                patch.multiple(build, SYSTEM=system, GRAMMARS=Path(__file__), call_engine=lambda *_: build.CALL_ENGINE, rust_library=library, bash=library,
                                windows_resource=lambda *_: "Telegram.res", short_folder=lambda _: contextlib.nullcontext([])), \
-                patch.object(build, "products", side_effect=InterruptedError), patch.object(build, "inputs", return_value=None), patch.object(build, "run") as run, self.assertRaises(InterruptedError):
+                patch.object(build, "inputs", return_value=None), patch.object(build, "run"), \
+                patch.object(build, "build_app", side_effect=InterruptedError) as swift, self.assertRaises(InterruptedError):
             build.main()
-        command = run.call_args.args
+        command = swift.call_args.args
         self.assertEqual(command[:2], ("swift", "build"))
+        return command, scripts
+
+    def test_the_tools_have_their_own_rust_library_before_the_app_builds(self):
+        for system in ("Linux", "Windows", "Darwin"):
+            with self.subTest(system=system):
+                command, scripts = self.app_build(system, "debug")
+                self.assertEqual(scripts.count("../rust/app/build.sh"), 1)
+                self.assertNotIn("-lloom_bridge", command)
+                if system == "Darwin":
+                    self.assertIn(build.ROOT / "rust/app/build", command)
+
+    def conditions(self, system, configuration):
+        command, _ = self.app_build(system, configuration)
         return [flag for option, flag in zip(command, command[1:]) if option == "-Xswiftc"]
 
     def test_the_packages_of_a_release_know_the_channel_and_those_of_a_debug_build_do_not(self):
