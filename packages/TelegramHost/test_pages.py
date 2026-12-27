@@ -365,6 +365,26 @@ final class Other {
         self.assertEqual(pages.row(page, {}, 'meta host = "Media.Empty"', code)[0], "no: its library refuses the sample account")
         self.assertEqual(pages.row(page, {}, 'meta host = "Media.Other"', code)[0], "no: needs `other` from its caller")
 
+    def test_refused_page_finds_the_bound_initializer_in_an_extension(self):
+        code = pages.Code.__new__(pages.Code)
+        code.bindings = {"paymentSheet": "StarsUI.PaymentSheet"}
+        code.linked = {"PaymentSheet.swift": """
+final class PaymentSheet {}
+extension PaymentSheet.Item {
+    init?(_ args: LoomScreenArguments) {
+        guard let item = args.native("item") else { return nil }
+    }
+}
+extension PaymentSheet {
+    public convenience init?(_ args: LoomScreenArguments) {
+        guard let invoice: Invoice = args.native("invoice"),
+              let source = args.state["slug"]?.asString ?? args.native("source") else { return nil }
+    }
+}
+"""}
+        page = {"end": "refused", "log": pages.PageLog(), "actions": set()}
+        self.assertEqual(pages.reason(page, {"libraries": ["paymentSheet"]}, "", code), "no: needs `invoice` from its caller")
+
     def test_refused_page_distinguishes_native_inputs_from_peer_ids_in_state(self):
         code = pages.Code.__new__(pages.Code)
         code.linked = {"Host.swift": """

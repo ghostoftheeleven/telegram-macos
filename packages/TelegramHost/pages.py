@@ -83,8 +83,20 @@ class Code:
         return "nowhere", ""
 
     @cached_property
-    def host_sources(self):
-        return [text for text in self.linked.values() if "LoomScreenArguments" in text]
+    def host_initializers(self):
+        initializers = defaultdict(list)
+        for text in self.linked.values():
+            if "LoomScreenArguments" not in text:
+                continue
+            for host in re.split(r"\n(?=[^\s#])", text):
+                declaration = re.match(r"(?:\w+ )*(?:class|extension) (\w+)\b(?!\.)", host)
+                if not declaration:
+                    continue
+                body = re.search(r"\n    (?:\w+ )*init\?\(_ (\w+): LoomScreenArguments\) \{(.*?)\n    \}", host, re.S)
+                if body:
+                    guards = ", ".join(re.findall(r"guard (.*?) else", body[2], re.S))
+                    initializers[declaration[1]].append((body[1], guards))
+        return initializers
 
     def natives(self, header, source):
         names = [self.bindings.get(name, name) for name in header.get("libraries", [])] + re.findall(r'^\s*meta host = "([^"]+)"', source, re.M)
@@ -92,21 +104,12 @@ class Code:
         supplied = {"peer": sample["state"], "native": {"peer"} if "peer" in sample else set()}
         needed = set()
         for name in names:
-            declaration = "class " + name.split(".")[-1]
-            pattern = re.compile(r"^(?:\w+ )*" + re.escape(declaration) + r"\b", re.M)
-            for text in self.host_sources:
-                start = declaration in text and pattern.search(text)
-                if not start:
-                    continue
-                host = re.split(r"\n(?=[^\s#])", text[start.end():], maxsplit=1)[0]
-                body = re.search(r"\n    (?:\w+ )*init\?\(_ (\w+): LoomScreenArguments\) \{(.*?)\n    \}", host, re.S)
-                if body:
-                    guards = ", ".join(re.findall(r"guard (.*?) else", body[2], re.S))
-                    binding = r'let \w+(?:: [^=]+?)? = ' + body[1] + r'\.'
-                    inputs = re.findall(binding + r'(native|peer)\("(\w+)"[^)]*\)(?!\s*\?\?)', guards)
-                    needed.update(key for lookup, key in inputs if key not in supplied[lookup])
-                    direct_state = binding + r'state\["(\w+)"\](?:\??\.\w+)*(?:\([\w.():]+\))?\s*(?=,|$)'
-                    needed.update(key for key in re.findall(direct_state, guards) if key not in sample["state"])
+            for argument, guards in self.host_initializers.get(name.split(".")[-1], ()):
+                binding = r'let \w+(?:: [^=]+?)? = ' + argument + r'\.'
+                inputs = re.findall(binding + r'(native|peer)\("(\w+)"[^)]*\)(?!\s*\?\?)', guards)
+                needed.update(key for lookup, key in inputs if key not in supplied[lookup])
+                direct_state = binding + r'state\["(\w+)"\](?:\??\.\w+)*(?:\([\w.():]+\))?\s*(?=,|$)'
+                needed.update(key for key in re.findall(direct_state, guards) if key not in sample["state"])
         return sorted(needed)
 
     def unset(self):
